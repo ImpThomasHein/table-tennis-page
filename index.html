@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interaktiver Trainingsplan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony (Amber, Teal, Weiß) -->
+    <!-- Application Structure Plan: Die SPA ist in drei Hauptbereiche gegliedert, die über eine Hauptnavigation zugänglich sind: "Übersicht", "Trainings-Einheiten" und "Ressourcen". Diese Struktur wurde gewählt, um die komplexe Organisation (Übersicht) klar von den täglichen Plänen (Einheiten) und dem Zusatzmaterial (Ressourcen) zu trennen. Der Kernbereich "Trainings-Einheiten" verwendet eine 5-Tasten-Subnavigation (für jeden Tag/Einheit), die den Inhalt dynamisch per JS rendert. Dies ermöglicht dem Trainer einen extrem schnellen Zugriff auf den relevanten Plan, ohne scrollen zu müssen. Die Übungen werden als interaktive "Karten" mit aufklappbaren Details (Differenzierung) und "Grafiken" (HTML/Text-basiert) dargestellt, um Komplexität bei Bedarf zu verbergen und die Benutzerfreundlichkeit zu maximieren. -->
+    <!-- Visualization & Content Choices:
+        - Report Info: 24 Spieler, 11 Tische, 1 Roboter, TTR-Spanne. -> Goal: Organisatorischer Kontext. -> Viz/Method: "Key-Stat"-Karten (HTML/Tailwind) und Text in "Übersicht". -> Interaction: Keine. -> Justification: Bietet sofortigen, klaren Kontext für den gesamten Plan.
+        - Report Info: 5 Trainingseinheiten mit Schwerpunkten. -> Goal: Einfache Navigation zwischen Einheiten. -> Viz/Method: Dynamisches Content-Rendering per JS. -> Interaction: 5-Tasten-Subnavigation (Fri, Sat-AM, etc.) filtert den Inhalt. -> Justification: Das ist die Kerninteraktion, die die App nützlich macht und das Suchen in einem langen Dokument überflüssig macht.
+        - Report Info: Übungen mit Details (Beinarbeit, VH-Angriff etc.). -> Goal: Detaillierte Drill-Anweisungen. -> Viz/Method: "Übungs-Karten" (HTML/Tailwind). -> Interaction: Klickbare Buttons ("Details", "Grafik"), die per JS versteckte divs (mit Differenzierung & HTML/Text-Grafiken) ein-/ausblenden. -> Justification: Hält die Oberfläche sauber und zeigt Details nur bei Bedarf (Drill-Down).
+        - Report Info: Grafik-Anforderung. -> Goal: Visualisierung der Drills. -> Viz/Method: HTML/CSS und Unicode-Pfeile in einem "Grafik"-div. -> Interaction: Per Button ein-/ausblenden. -> Justification: Erfüllt die Grafikanforderung ohne verbotene SVGs oder Bilder. Robust und klar.
+        - Report Info: Turnier-Anforderung. -> Goal: Klare Turnieranleitung. -> Viz/Method: Textbeschreibung (Schweizer System) und eine HTML-`<table>` für die TTR-Vorgaben. -> Interaction: Keine (statisches Nachschlagen). -> Justification: Tabelle ist das beste Format für Nachschlage-Daten.
+        - Report Info: Taktik-Einheit. -> Goal: Präsentation der Theorie/Praxis-Einheit. -> Viz/Method: HTML-Textblöcke. -> Interaction: Keine. -> Justification: Einfacher Text ist ausreichend für die Darstellung dieses speziellen Blocks.
+        - Report Info: YouTube-Material. -> Goal: Bereitstellung von Links. -> Viz/Method: HTML `<a>`-Links in "Ressourcen". -> Interaction: Externe Links. -> Justification: Standard-Methode.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fefce8; /* amber-50 */
+            color: #78350f; /* amber-950 */
+        }
+        .nav-btn {
+            transition: all 0.2s ease-in-out;
+            border-bottom-width: 4px;
+            border-color: transparent;
+        }
+        .nav-btn.active {
+            border-color: #0f766e; /* teal-700 */
+            color: #0f766e; /* teal-700 */
+            font-weight: 600;
+        }
+        .sub-nav-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .sub-nav-btn.active {
+            background-color: #0f766e; /* teal-700 */
+            color: white;
+            font-weight: 600;
+        }
+        .page {
+            display: none;
+        }
+        .page.active {
+            display: block;
+        }
+        .exercise-card {
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            margin-bottom: 1.5rem;
+            padding: 1.5rem;
+            border: 1px solid #fde68a; /* amber-200 */
+        }
+        .exercise-details, .exercise-graphic {
+            display: none;
+            background-color: #fafaf9; /* stone-50 */
+            padding: 1rem;
+            margin-top: 1rem;
+            border-radius: 6px;
+            border: 1px solid #e7e5e4; /* stone-200 */
+            color: #44403c; /* stone-700 */
+        }
+        .graphic-table {
+            position: relative;
+            width: 100%;
+            height: 150px;
+            background-color: #d1fae5; /* green-100 */
+            border: 2px solid #065f46; /* green-800 */
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: #064e3b; /* green-900 */
+        }
+        .graphic-net {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background-color: #1f2937; /* gray-800 */
+            opacity: 0.5;
+        }
+        .graphic-player-a {
+            position: absolute;
+            bottom: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #bfdbfe;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        .graphic-player-b {
+            position: absolute;
+            top: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #fecaca;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        .path-line {
+            position: absolute;
+            font-size: 1.5rem;
+            line-height: 1;
+            color: #2563eb; /* blue-600 */
+        }
+        pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-7xl">
+        
+        <header class="mb-8 text-center">
+            <h1 class="text-4xl md:text-5xl font-bold text-teal-800 mb-2">Interaktiver Trainingsplan</h1>
+            <p class="text-xl text-amber-800">Tischtennis-Trainingslager (Fr-So)</p>
+        </header>
+
+        <nav class="flex justify-center space-x-4 md:space-x-8 mb-8 border-b border-amber-200 pb-4">
+            <button id="nav-uebersicht" class="nav-btn active text-lg md:text-xl px-2 py-2">Übersicht & Organisation</button>
+            <button id="nav-einheiten" class="nav-btn text-lg md:text-xl px-2 py-2">Trainings-Einheiten</button>
+            <button id="nav-ressourcen" class="nav-btn text-lg md:text-xl px-2 py-2">Ressourcen</button>
+        </nav>
+
+        <main>
+            <section id="page-uebersicht" class="page active">
+                <h2 class="text-3xl font-semibold text-teal-700 mb-6">Organisatorische Übersicht</h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="exercise-card text-center">
+                        <h3 class="text-2xl font-bold text-amber-900">24</h3>
+                        <p class="text-lg">Teilnehmer</p>
+                    </div>
+                    <div class="exercise-card text-center">
+                        <h3 class="text-2xl font-bold text-amber-900">11 + 1</h3>
+                        <p class="text-lg">Tische + Roboter</p>
+                    </div>
+                    <div class="exercise-card text-center">
+                        <h3 class="text-2xl font-bold text-amber-900">1000-1400</h3>
+                        <p class="text-lg">TTR-Spanne</p>
+                    </div>
+                </div>
+
+                <div class="exercise-card">
+                    <h3 class="text-2xl font-semibold text-teal-700 mb-4">Gruppen & Rotationssystem</h3>
+                    <p class="mb-4 text-base leading-relaxed">Aufgrund der hohen Teilnehmerzahl und der begrenzten Tische ist ein straffes Rotationssystem unerlässlich. Dies ist der "Regieplan" für alle Rotations-Einheiten (Fr, Sa-VM, Sa-Abend).</p>
+                    <ul class="list-disc list-inside space-y-2 mb-4 text-base">
+                        <li><strong>12 Trainingspaare:</strong> Die 24 Teilnehmer werden in 12 feste Paare (P1 - P12) eingeteilt, idealerweise nach ähnlicher Spielstärke.</li>
+                        <li><strong>2 Leistungsgruppen (LG):</strong> Die Paare werden grob in 2 Gruppen unterteilt, die unterschiedliche Detail-Anweisungen erhalten:
+                            <ul class="list-decimal list-inside ml-6 mt-2">
+                                <li><strong>LG1:</strong> ca. 1200 - 1400 TTR (Fokus auf Tempo, Variation, Taktik)</li>
+                                <li><strong>LG2:</strong> ca. 1000 - 1200 TTR (Fokus auf Technik, Rhythmus, Sicherheit)</li>
+                            </ul>
+                        </li>
+                        <li><strong>12 Stationen (10-Minuten-Takt):</strong> Wir nutzen ein 12-Stationen-Rotationssystem. Jedes Paar rotiert alle 10 Minuten zur nächsten Station.
+                            <ul class="list-decimal list-inside ml-6 mt-2">
+                                <li><strong>Station 1-10 (Tische 1-10):</strong> Partnerübungen (siehe Einheiten-Plan).</li>
+                                <li><strong>Station 11 (Tisch 11):</strong> Trainer-Station (Balleimer, individuelle Korrektur).</li>
+                                <li><strong>Station 12 (Roboter):</strong> Spezifisches Drill-Training.</li>
+                            </ul>
+                        </li>
+                    </ul>
+                    <p class="text-base leading-relaxed">Ein kompletter Durchlauf dauert 120 Minuten (12 x 10 Min). Mit Pausen und Erklärungen füllt dies den Hauptteil einer 3-Stunden-Einheit perfekt aus.</p>
+                </div>
+
+                <div class="exercise-card">
+                    <h3 class="text-2xl font-semibold text-teal-700 mb-4">Schwerpunkte des Lehrgangs</h3>
+                    <div class="flex flex-wrap gap-4">
+                        <span class="bg-teal-100 text-teal-800 px-4 py-2 rounded-full font-medium">Beinarbeit</span>
+                        <span class="bg-teal-100 text-teal-800 px-4 py-2 rounded-full font-medium">Vorhandangriff</span>
+                        <span class="bg-teal-100 text-teal-800 px-4 py-2 rounded-full font-medium">Aufschlag-Rückschlag</span>
+                        <span class="bg-teal-100 text-teal-800 px-4 py-2 rounded-full font-medium">Spiel auf Unterschied</span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="page-einheiten" class="page">
+                <div class="flex flex-wrap justify-center gap-2 md:gap-4 mb-8">
+                    <button class="sub-nav-btn active flex-grow md:flex-grow-0 bg-white border border-amber-300 text-amber-800 px-4 py-2 rounded-lg font-medium" data-einheit="fri">Freitag (180')</button>
+                    <button class="sub-nav-btn flex-grow md:flex-grow-0 bg-white border border-amber-300 text-amber-800 px-4 py-2 rounded-lg font-medium" data-einheit="sat-am">Samstag Vm (180')</button>
+                    <button class="sub-nav-btn flex-grow md:flex-grow-0 bg-white border border-amber-300 text-amber-800 px-4 py-2 rounded-lg font-medium" data-einheit="sat-pm">Samstag Nm (180')</button>
+                    <button class="sub-nav-btn flex-grow md:flex-grow-0 bg-white border border-amber-300 text-amber-800 px-4 py-2 rounded-lg font-medium" data-einheit="sat-eve">Samstag Abend (180')</button>
+                    <button class="sub-nav-btn flex-grow md:flex-grow-0 bg-white border border-amber-300 text-amber-800 px-4 py-2 rounded-lg font-medium" data-einheit="sun">Sonntag (Turnier)</button>
+                </div>
+
+                <div id="einheiten-content">
+                </div>
+            </section>
+
+            <section id="page-ressourcen" class="page">
+                <h2 class="text-3xl font-semibold text-teal-700 mb-6">Ressourcen & Material</h2>
+                
+                <div class="exercise-card">
+                    <h3 class="text-2xl font-semibold text-teal-700 mb-4">Handout: Taktik-Grundlagen (für LG2)</h3>
+                    <p class="mb-4">Dies ist eine Zusammenfassung der Theorie-Einheit von Samstag Abend, die als Handout verteilt werden kann.</p>
+                    <ul class="list-disc list-inside space-y-3">
+                        <li>
+                            <strong>Schnitt-Erkennung:</strong>
+                            <ul class="list-decimal list-inside ml-6 mt-2">
+                                <li><strong>Unterschnitt:</strong> Ball "bremst" nach dem Aufprall, fliegt in einer flachen Kurve. Der Schläger des Gegners bewegte sich von oben nach unten/vorne ("säbeln"). Reaktion: Schupf (mit Schnitt) oder Topspin (explosiv von unten nach oben).</li>
+                                <li><strong>Überschnitt/Topspin:</strong> Ball "beschleunigt" nach dem Aufprall, springt hoch und schnell ab. Reaktion: Block (Schläger schließen) oder Gegentopspin.</li>
+                                <li><strong>"Leerer" Ball / Konter:</strong> Ball fliegt neutral, wenig Spin. Reaktion: Sicherer Konter oder aggressiver Angriff.</li>
+                            </ul>
+                        </li>
+                        <li>
+                            <strong>Platzierungs-Regeln:</strong>
+                            <ul class="list-decimal list-inside ml-6 mt-2">
+                                <li><strong>Der "Wechselpunkt":</strong> Der Punkt genau auf der "Ellenbeuge" des Gegners (Mitte-Tisch). Viele Spieler sind hier unentschlossen (VH oder RH?) und machen Fehler.</li>
+                                <li><strong>Außenlinien:</strong> Bälle konsequent weit nach außen (VH-Ecke, RH-Ecke) spielen, um den Gegner in Bewegung zu bringen und Lücken zu öffnen.</li>
+                                <li><strong>Taktik "3x RH, 1x VH":</strong> Den Gegner auf einer Seite "festnageln" (z.B. 3 Bälle in RH) und dann den plötzlichen Ball in die offene VH-Seite spielen.</li>
+                            </ul>
+                        </li>
+                         <li>
+                            <strong>Kurz-Kurz-Spiel:</strong>
+                            <ul class="list-decimal list-inside ml-6 mt-2">
+                                <li>Ziel: Verhindern, dass der Gegner seinen starken Topspin ziehen kann.</li>
+                                <li>Wichtig: Den Ball kurz HINTER das Netz legen, flach und mit Schnitt.</li>
+                                <li>Auflösung: Sobald der Gegner einen Ball zu hoch oder zu lang spielt, wird dieser aggressiv angegriffen (Flip oder langer Topspin).</li>
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="exercise-card">
+                    <h3 class="text-2xl font-semibold text-teal-700 mb-4">Video-Ressourcen (YouTube)</h3>
+                    <p class="mb-4">Diese Videos können zur Visualisierung der Schwerpunkte genutzt werden. (Hinweis: Dies sind Beispiel-Links von bekannten Kanälen).</p>
+                    <ul class="list-disc list-inside space-y-2">
+                        <li><a href="https://www.youtube.com/watch?v=STeGWSdsQUI" target="_blank" class="text-teal-600 hover:text-teal-800 underline font-medium">Beinarbeit: "Falkenberg" (Tischtennis Online-Training)</a></li>
+                        <li><a href="https://www.youtube.com/watch?v=N_lM0VEhL7I" target="_blank" class="text-teal-600 hover:text-teal-800 underline font-medium">Vorhand Topspin auf Unterschnitt (Tischtennis-Akademie)</a></li>
+                        <li><a href="https://www.youtube.com/watch?v=MQ-mGFFHfQ4" target="_blank" class="text-teal-600 hover:text-teal-800 underline font-medium">Aufschlag & Rückschlag Taktik (Timo Boll)</a></li>
+                        <li><a href="https://www.youtube.com/watch?v=v4V1DTFb_NE" target="_blank" class="text-teal-600 hover:text-teal-800 underline font-medium">Grundlagen Beinarbeit & Stellung (TT-Training)</a></li>
+                    </ul>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const trainingsData = {
+            "fri": {
+                title: "Einheit 1 (Freitag): Schwerpunkt Beinarbeit & Rhythmus",
+                warmup: "<strong>30 Min: Aufwärmen</strong><br>10 Min Einlaufen, Armkreisen, 'Schatten-Tischtennis'.<br>20 Min 'Kaiser-Turnier' (Rundlauf um alle 11 Tische) zur Aktivierung und als erstes Kennenlernen.",
+                main: [
+                    {
+                        title: "Falkenberg (Königsübung)",
+                        stations: "Station 1+2",
+                        desc: "Die klassische Beinarbeitsübung zur Verbindung von RH- und VH-Seite.",
+                        details: "<strong>Spieler A (Aktiv):</strong> 1. RHT (diagonal); 2. VHT (aus RH-Ecke, umlaufen); 3. VHT (aus VH-Ecke, parallel).<br><strong>Spieler B (Blocker):</strong> Blockt konstant auf die Positionen (RH, RH, VH).<br><br><strong>Differenzierung:</strong><br><strong>LG1 (1400 TTR):</strong> Hohes Tempo. Spieler B blockt nach dem 3. Ball frei oder unregelmäßig.<br><strong>LG2 (1000 TTR):</strong> Fokus auf Rhythmus und saubere Side-Steps. B blockt konstant.",
+                        graphic: "<strong>Spieler A (Aktiv):</strong><br>1. RHT (aus RH) ↖ nach B (RH)<br>   (Lauf: Side-Step nach Mitte)<br>2. VHT (aus Mitte) ↗ nach B (RH)<br>   (Lauf: Cross-Step nach VH)<br>3. VHT (aus VH) ↑ nach B (RH)<br><br><strong>Spieler B (Blocker):</strong><br>Blockt konstant in die Ecken (RH, RH, VH von A)."
+                    },
+                    {
+                        title: "VH-Mitte-VH-RH",
+                        stations: "Station 3+4",
+                        desc: "Intensive Übung zur Dominanz aus der VH-Seite und schnellen RH-Wechseln.",
+                        details: "<strong>Spieler A (Aktiv):</strong> 1. VHT (aus VH), 2. VHT (aus Mitte), 3. VHT (aus VH), 4. RHT (aus RH).<br><strong>Spieler B (Blocker):</strong> Blockt alle Bälle konstant in die RH-Ecke von Spieler A.<br><br><strong>Differenzierung:</strong><br><strong>LG1:</strong> Spielt 4. Ball als RHT; danach Ballwechsel frei spielen.<br><strong>LG2:</strong> Spielt 4. Ball als sicheren RH-Konter und beginnt von vorn.",
+                        graphic: "<strong>Spieler A (Aktiv):</strong><br>(Startet in RH-Ecke)<br>1. VHT (aus VH) ↗ (Lauf: VH-Mitte)<br>2. VHT (aus Mitte) ↗ (Lauf: Mitte-VH)<br>3. VHT (aus VH) ↗ (Lauf: VH-RH)<br>4. RHT (aus RH) ↗<br><br><strong>Spieler B (Blocker):</strong><br>Blockt ALLES konstant in A's RH-Ecke ↙"
+                    },
+                    {
+                        title: "3-Punkte Vorhand",
+                        stations: "Station 5+6",
+                        desc: "Sehr intensive Beinarbeitsübung, die das Umlaufen erzwingt.",
+                        details: "<strong>Spieler A (Aktiv):</strong> Spielt nur VHT von 3 Punkten: 1. VH, 2. Mitte, 3. RH (umlaufen).<br><strong>Spieler B (Blocker):</strong> Blockt konstant in die RH-Ecke von Spieler A.<br><br><strong>Differenzierung:</strong><br><strong>LG1:</strong> Spielt alle 3 Punkte.<br><strong>LG2:</strong> Spielt die vereinfachte Variante (2 Punkte): Nur VH und Mitte.",
+                        graphic: "<strong>Spieler A (Aktiv):</strong><br>(Startet in RH-Ecke)<br>1. VHT (aus VH) ↗<br>2. VHT (aus Mitte) ↗<br>3. VHT (aus RH, umlaufen) ↗<br><br><strong>Spieler B (Blocker):</strong><br>Blockt ALLES konstant in A's RH-Ecke ↙"
+                    },
+                    {
+                        title: "Aktiv-Passiv-Wechsel",
+                        stations: "Station 7+8",
+                        desc: "Training des Wechsels zwischen Angriff und Block sowie der Tischdistanz.",
+                        details: "<strong>Ablauf:</strong><br>Spieler A: VHT parallel (in RH von B).<br>Spieler B: RHB (Block) diagonal (in RH von A).<br>Spieler A: RHK (Konter) parallel (in VH von B).<br>Spieler B: VHB (Block) diagonal (in VH von A).<br>Nach 2 Minuten Wechsel der Rollen.",
+                        graphic: "<strong>Kreislauf:</strong><br>A (VH) VHT parallel ↑ B (RH)<br>B (RH) RHB diagonal ↙ A (RH)<br>A (RH) RHK parallel ↑ B (VH)<br>B (VH) VHB diagonal ↙ A (VH)<br>...und von vorn."
+                    },
+                    {
+                        title: "RH-Beinarbeit (Blocker verteilt)",
+                        stations: "Station 9+10",
+                        desc: "Fokus auf die kleinen, schnellen Anpassungsschritte in der Rückhand.",
+                        details: "<strong>Spieler A (Aktiv):</strong> Spielt nur RH (Topspin/Konter).<br><strong>Spieler B (Blocker):</strong> Verteilt Bälle auf 3 Punkte: 1. RH-Ecke, 2. Mitte, 3. RH-Ecke (unregelmäßig).<br><br><strong>Differenzierung:</strong><br><strong>LG1:</strong> B spielt auch Bälle in die VH, danach ist der Ballwechsel frei.<br><strong>LG2:</strong> B spielt die 3 Punkte in fester, konstanter Reihenfolge.",
+                        graphic: "<strong>Spieler A (Aktiv):</strong><br>Spielt nur RHT / RHK ↖<br>(Bewegt sich auf RH-Hälfte)<br><br><strong>Spieler B (Blocker):</strong><br>Verteilt Bälle variabel ↙ (A: RH) ↙ (A: Mitte)"
+                    },
+                    {
+                        title: "Trainer-Station (Balleimer)",
+                        stations: "Station 11",
+                        desc: "Individuelle Korrektur der Beinarbeit.",
+                        details: "Trainer spielt Bälle zu und gibt direktes Feedback zur Grundstellung (Gewicht auf den Fußspitzen) und zur Beinarbeit (z.B. 'Linkes Bein vorne lassen' bei RH-Schlägen, um das Umspringen zu vermeiden).",
+                        graphic: "<strong>Trainer (Balleimer)</strong><br>⬇<br><strong>Spieler</strong><br><br>Fokus: Individuelle technische Korrektur."
+                    },
+                    {
+                        title: "Roboter-Station",
+                        stations: "Station 12",
+                        desc: "Hochrepetitives Beinarbeitstraining.",
+                        details: "<strong>Programm: 'Warm-up Vorhand'.</strong><br>Der Roboter spielt lockere Topspins wahllos verteilt auf 2-3 Punkte in die VH-Seite (z.B. VH-Ecke, Mitte). Der Spieler muss sich auf die eigene Technik und die Beinarbeit konzentrieren.",
+                        graphic: "<strong>Roboter</strong><br>⬇ ⬇ ⬇<br>(Zufällig auf VH-Seite)<br><br><strong>Spieler</strong><br>(Fokus: VH-Beinarbeit)"
+                    }
+                ],
+                cooldown: "<strong>15 Min: Cool-Down</strong><br>Leichtes Auslaufen. Statisches Dehnen von Waden, Oberschenkeln und Rumpfmuskulatur."
+            },
+            "sat-am": {
+                title: "Einheit 2 (Samstag Vm): Schwerpunkt Vorhandangriff (VHT)",
+                warmup: "<strong>30 Min: Aufwärmen</strong><br>Partnerweises Einspielen mit VH-Fokus. 5 Min VH-Konter diagonal, 10 Min VHT auf Block diagonal.",
+                main: [
+                    {
+                        title: "VHT auf Block (Diagonal)",
+                        stations: "Station 1+2",
+                        desc: "Grundübung zur Stabilisierung des VH-Topspins auf einen gegnerischen Block.",
+                        details: "<strong>Spieler A:</strong> Spielt VHT diagonal.<br><strong>Spieler B:</strong> Spielt VHB (Vorhand-Block) diagonal zurück.<br><br><strong>Differenzierung:</strong><br><strong>LG1 (1400 TTR):</strong> Spielt 'Spin-Spin' (Gegentopspin). Beide Spieler ziehen VHT diagonal.<br><strong>LG2 (1000 TTR):</strong> Spielt sicher VHT auf VHB (Block). Fokus: Sicherheit und Rhythmus.",
+                        graphic: "<strong>Spieler A (VH)</strong><br>VHT diagonal ↗<br><br><strong>Spieler B (VH)</strong><br>VHB diagonal ↙"
+                    },
+                    {
+                        title: "VHT auf Block (Parallel & Wechsel)",
+                        stations: "Station 3+4",
+                        desc: "Training des VHT in die parallele Richtung (RH), was oft schwieriger ist.",
+                        details: "<strong>Spieler A:</strong> Spielt VHT parallel.<br><strong>Spieler B:</strong> Spielt RHB (Rückhand-Block) parallel zurück.<br><br><strong>Differenzierung:</strong><br><strong>LG1:</strong> Spielt im Wechsel: 2x diagonal, 2x parallel.<br><strong>LG2:</strong> Fokus auf Sicherheit und Platzierung parallel.",
+                        graphic: "<strong>Spieler A (VH)</strong><br>VHT parallel ↑<br><br><strong>Spieler B (RH)</strong><br>RHB parallel ↓"
+                    },
+                    {
+                        title: "VHT auf Unterschnitt (Partner-Zuspiel)",
+                        stations: "Station 5+6",
+                        desc: "Die wichtigste Eröffnung: VH-Topspin auf langen Unterschnitt (Schupf).",
+                        details: "<strong>Spieler B (Zuspieler):</strong> Spielt nur lange Schupfbälle (Unterschnitt) in die VH von A.<br><strong>Spieler A (Aktiv):</strong> Eröffnet jeden Ball mit VHT.<br><strong>Technik-Fokus:</strong> 'Ball streifen' (tangential treffen), Ausholbewegung tief ansetzen. Explosive Bewegung aus den Beinen und Rumpf.<br><br><strong>Differenzierung:</strong><br><strong>LG1:</strong> B schupft variabel (mal viel, mal wenig Spin; Platzierung Mitte/VH).<br><strong>LG2:</strong> B schupft konstant und gleichmäßig in VH.",
+                        graphic: "<strong>Spieler B (Zuspieler)</strong><br>Langer Schupf (US) ↙<br><br><strong>Spieler A (Aktiv)</strong><br>VHT-Eröffnung ↗<br>(Fokus: Tiefe Ausholbewegung, Beineinsatz)"
+                    },
+                    {
+                        title: "VHT-Eröffnung im 'Falkenberg'-Muster",
+                        stations: "Station 7+8",
+                        desc: "Kombination aus Beinarbeit (Einheit 1) und VHT auf Unterschnitt.",
+                        details: "<strong>Spieler B (Zuspieler):</strong> 1. RH-Block, 2. RH-Block, 3. VH-Schupf (lang).<br><strong>Spieler A (Aktiv):</strong> 1. RHT (diagonal), 2. VHT (umlaufen), 3. VHT (Eröffnung auf US aus VH).",
+                        graphic: "<strong>Spieler A (Aktiv):</strong><br>1. RHT (auf Block) ↖<br>2. VHT (umlaufen, auf Block) ↗<br>3. VHT (aus VH, auf Schupf) ↗<br><br><strong>Spieler B (Zuspieler):</strong><br>1. Block ↙<br>2. Block ↙<br>3. Schupf (lang) ↙"
+                    },
+                    {
+                        title: "VHT auf Schnittwechsel",
+                        stations: "Station 9+10",
+                        desc: "Training der Spinerkennung und technischen Anpassung.",
+                        details: "<strong>Spieler B (Zuspieler):</strong> Spielt im Wechsel in die VH von A: 1. Ball Block (Überschnitt), 2. Ball Schupf (Unterschnitt).<br><strong>Spieler A (Aktiv):</strong> Muss den Schnitt erkennen und die VHT-Technik anpassen (höherer Treffpunkt bei Überschnitt, tieferer Treffpunkt bei Unterschnitt).",
+                        graphic: "<strong>Spieler B (Zuspieler)</strong><br>1. Block (ÜS) ↙<br>2. Schupf (US) ↙<br>(im Wechsel)<br><br><strong>Spieler A (Aktiv)</strong><br>Muss Technik anpassen (hoch/tief) ↗"
+                    },
+                    {
+                        title: "Trainer-Station (Balleimer)",
+                        stations: "Station 11",
+                        desc: "Intensivtraining VHT auf Unterschnitt (der wichtigste Schlag).",
+                        details: "<strong>Fokus:</strong> Intensivtraining VHT auf Unterschnitt. Dies ist der kritischste Schlag für die TTR-Gruppe 1000-1200.<br><strong>Ablauf:</strong> Trainer spielt Balleimer mit schwerem Unterschnitt zu.<br><strong>Korrektur:</strong> 1. Beinstellung (tief stehen). 2. Ausholbewegung (Arm tief). 3. Treffpunkt (vor dem Körper). 4. Explosive Hüftrotation und 'Streifen' des Balles.",
+                        graphic: "<strong>Trainer (Balleimer)</strong><br>(Schwerer Unterschnitt) ⬇<br><br><strong>Spieler</strong><br>(Fokus: VHT-Eröffnung)"
+                    },
+                    {
+                        title: "Roboter-Station",
+                        stations: "Station 12",
+                        desc: "Hochrepetitives Eröffnungstraining.",
+                        details: "<strong>Programm: 'Eröffnung auf Backspin'.</strong><br>Der Roboter ist ideal, um 30 Bälle mit variablem Unterschnitt (mal leicht, mal schwer) lang in die VH zu spielen.",
+                        graphic: "<strong>Roboter</strong><br>(Variabler Unterschnitt) ⬇<br><br><strong>Spieler</strong><br>(Fokus: VHT-Eröffnung)"
+                    }
+                ],
+                cooldown: "<strong>15 Min: Cool-Down</strong><br>Statisches Dehnen, Fokus Arme, Schulter, Rumpf."
+            },
+            "sat-pm": {
+                title: "Einheit 3 (Samstag Nm): Schwerpunkt Aufschlag-Rückschlag (A/R)",
+                specialNote: "<strong>Methodischer Hinweis:</strong> Diese Einheit bricht bewusst mit der Rotationsstruktur. Sie dient als <strong>aktive Erholung</strong> (kognitiv anspruchsvoll, physisch regenerativ), um die Spieler auf die Abendeinheit vorzubereiten. 10-Minuten-Takte sind für A/R-Training ineffektiv, da es individuelle Wiederholung und Konzentration erfordert.",
+                blocks: [
+                    {
+                        title: "Block 1: Aufschlag-Training (60 Min)",
+                        desc: "<strong>Ablauf:</strong> 2 Spieler pro Tisch. Jeder Spieler erhält einen Ballkorb. 30 Minuten individuelles Aufschlagtraining (jeder für sich), danach 30 Minuten im Wechsel (A schlägt auf, B fängt/spielt zurück).<br><br><strong>Fokus LG2 (1000 TTR):</strong> Qualität vor Quantität. 1. Sicherheit (kurze Aufschläge müssen kurz bleiben). 2. Spin-Erzeugung (Unterschied Unterschnitt vs. 'leer' klar erzeugen). 3. Platzierung (kurz in VH/RH, lang-tief in VH/RH).<br><br><strong>Fokus LG1 (1400 TTR):</strong> Variation und Täuschung. Entwicklung von 'Aufschlag-Paketen': Dieselbe Bewegung nutzen, um unterschiedlichen Spin zu erzeugen (z.B. leichter Seitschnitt/US vs. schwerer US)."
+                    },
+                    {
+                        title: "Block 2: Rückschlag-Training (60 Min)",
+                        desc: "<strong>Ablauf:</strong> Spieler A schlägt auf (mit Fokus, z.B. 15 Min. nur kurze US-Aufschläge). Spieler B trainiert den Rückschlag. Nach 15 Min. Wechsel.<br><br><strong>Fokus LG2 (1000 TTR):</strong> Sicherer Rückschlag. 1. Schnitt-Erkennung. 2. Entscheidung: Sicher schupfen (kurz oder lang-platziert) oder 'leere' Bälle aggressiv zurückspielen.<br><br><strong>Fokus LG1 (1400 TTR):</strong> Aggressiver Rückschlag. Wann kurz ablegen (Schupf), wann Flip (VH/RH)? Taktisches Platzieren des Rückschlags.<br><br><strong>Roboter (Station 12):</strong> Kann hier genutzt werden für 'Random Backspin/Sidespin Angaben returnen'."
+                    },
+                    {
+                        title: "Block 3: Gesteuerte A/R-Wettkampfübungen (30 Min)",
+                        desc: "<strong>Ablauf:</strong> Systemübungen als Wettkampf (bis 11).<br><br><strong>Übung 1:</strong> A schlägt auf (beliebig), B retourniert lang (beliebig). A muss mit VHT oder RHT eröffnen. Der Punkt wird ausgespielt.<br><br><strong>Übung 2:</strong> A schlägt auf, B retourniert. A spielt Topspin in RH. B blockt. Wenn A einen Ball in VH spielt, ist frei."
+                    }
+                ],
+                cooldown: "<strong>15 Min: Abschluss</strong><br>Wettkampf: 'Aufschlag-König'. Wer macht 10 perfekte Aufschläge (z.B. 5x kurz ins Ziel, 5x lang-schnell ins Ziel) in der kürzesten Zeit?"
+            },
+            "sat-eve": {
+                title: "Einheit 4 (Samstag Abend): Schwerpunkt Taktik & Spiel auf Unterschied",
+                specialNote: "Diese Einheit setzt die explizite Anfrage nach 'Taktiktraining für Anfänger' in einer Theorie-Praxis-Kopplung um.",
+                blocks: [
+                    {
+                        title: "Block 1: Taktik-Theorie (30 Min - Zentral)",
+                        desc: "<strong>Ablauf:</strong> Alle Spieler versammeln sich. Die Trainer teilen die Gruppe nach TTR (LG1 / LG2).<br><br><strong>Gruppe A (LG2, 1000-1150 TTR): 'Taktik-Grundlagen'</strong><br>Trainer 1 erklärt: 1. Platzierungs-Grundregeln (Warum auf den 'Wechselpunkt'? Warum weit nach außen?). 2. Grundlagen der Schnitt-Erkennung. 3. Taktik des 'kurz-kurz'-Spiels und wann man es auflöst. (Siehe Handout in Ressourcen).<br><br><strong>Gruppe B (LG1, 1150-1400 TTR): 'Spielsysteme & Adaption'</strong><br>Trainer 2 erklärt: 1. Definition des eigenen Spielsystems (Bin ich Angreifer, Blocker, Allrounder?). 2. Taktik gegen verschiedene Spielertypen (z.B. wie spiele ich gegen einen reinen Blocker?). 3. Taktische Anpassungen gegen Material (Noppen/Anti)."
+                    }
+                ],
+                main: [
+                    {
+                        title: "Schnittwechsel-Übung (Kern-Übung)",
+                        stations: "Station 1+2",
+                        desc: "Die Kernübung für 'Spiel auf Unterschied'. Zwingt zum ständigen Wechsel von Technik und Tischdistanz.",
+                        details: "<strong>Ablauf (alles in VH):</strong><br>Spieler A: LA (langer Aufschlag, o. Schnitt) in VH.<br>Spieler B: VHT in VH.<br>Spieler A: VHB (Block) in VH.<br>Spieler B: VHAb (Schupf) in VH.<br>Spieler A: VHT (Eröffnung auf US) in VH.<br>Spieler B: VHB in VH... usw.<br><br><strong>Differenzierung:</strong> LG1: hohes Tempo, variables Ausspielen. LG2: Fokus auf Rhythmus und technische Anpassung.",
+                        graphic: "<strong>Zyklus (alles in VH ↔ VH):</strong><br>A: Aufschlag (leer) ↗<br>B: Topspin (ÜS) ↙<br>A: Block (ÜS) ↗<br>B: Schupf (US) ↙<br>A: Topspin (auf US) ↗<br>B: Block (ÜS) ↙<br>...und von vorn."
+                    },
+                    {
+                        title: "Aktiv-Passiv-Wechsel",
+                        stations: "Station 3+4",
+                        desc: "Wiederholung aus Einheit 1, jetzt mit taktischem Fokus.",
+                        details: "Siehe Einheit 1, Station 7+8. Jetzt mit Fokus auf taktische Platzierung (z.B. den VHT bewusst auf den Wechselpunkt setzen).",
+                        graphic: "<strong>Kreislauf:</strong><br>A (VH) VHT parallel ↑ B (RH)<br>B (RH) RHB diagonal ↙ A (RH)<br>A (RH) RHK parallel ↑ B (VH)<br>B (VH) VHB diagonal ↙ A (VH)"
+                    },
+                    {
+                        title: "Gesteuerte Platzierung",
+                        stations: "Station 5+6",
+                        desc: "Training der Reaktion auf variable Platzierung des Gegners.",
+                        details: "<strong>Spieler A (Aktiv):</strong> Spielt VHT (oder Konter).<br><strong>Spieler B (Blocker):</strong> Blockt variabel auf 4 Punkte: 1. RH-Ecke, 2. Mitte, 3. RH-Ecke, 4. VH-Ecke.<br><br><strong>Differenzierung:</strong><br><strong>LG1:</strong> Nach dem VH-Block ist der Ballwechsel frei.<br><strong>LG2:</strong> B spielt die 4 Punkte in fester, angekündigter Reihenfolge.",
+                        graphic: "<strong>Spieler A (Aktiv):</strong><br>Spielt VHT ↗<br><br><strong>Spieler B (Blocker):</strong><br>Verteilt Bälle variabel ↙ (RH) ↙ (Mitte) ↙ (VH)"
+                    },
+                    {
+                        title: "2/3-Punkt-Spiel (Taktik)",
+                        stations: "Station 7+8",
+                        desc: "Taktische Übung: Stärke gegen Schwäche.",
+                        details: "<strong>Ablauf:</strong> Spieler A spielt nur auf die RH-Hälfte von B. Spieler B darf auf den ganzen Tisch spielen.<br>Taktische Aufgabe: A muss lernen, mit seiner (starken) Waffe den (schwachen) Punkt des Gegners (RH) zu dominieren, auch wenn dieser den Ball streut.",
+                        graphic: "<strong>Spieler A:</strong><br>Zielt nur auf RH-Hälfte ↖<br><br><strong>Spieler B:</strong><br>Darf auf ganzen Tisch zielen ↙ ↘"
+                    },
+                    {
+                        title: "Halbdistanz vs. Tisch-nah",
+                        stations: "Station 9+10",
+                        desc: "Ballgefühl für unterschiedliche Tischdistanzen.",
+                        details: "<strong>Ablauf:</strong> Spieler A agiert nur aus der Halbdistanz (Spin-Spin). Spieler B agiert nur tisch-nah (Block/Gegentopspin). Nach 5 Min. Wechsel.",
+                        graphic: "<strong>Spieler A (Halbdistanz)</strong><br>Topspin / Gegentopspin ↗<br><br><strong>Spieler B (Tisch-nah)</strong><br>Block / Konter ↙"
+                    },
+                    {
+                        title: "Trainer-Station (Taktik-Anwendung)",
+                        stations: "Station 11",
+                        desc: "Trainer agiert als 'Gegnertyp'.",
+                        details: "<strong>Fokus:</strong> Trainer spielt als 'Spielertyp' (z.B. reiner Blocker, Noppen-Spieler) und gibt dem Spieler (A) taktische Aufgaben (z.B. 'Halte das Spiel kurz' oder 'Eröffne jeden Schupfball').",
+                        graphic: "<strong>Trainer (als 'Spielertyp')</strong><br>⬇<br><strong>Spieler</strong><br><br>Fokus: Taktische Aufgaben lösen."
+                    },
+                    {
+                        title: "Roboter-Station",
+                        stations: "Station 12",
+                        desc: "Praktische Anwendung der Spinerkennung.",
+                        details: "<strong>Programm: 'Topspin/US im Wechsel'.</strong><br>Der Roboter spielt abwechselnd Überschnitt- und Unterschnittbälle zu. Dies ist die perfekte praktische Anwendung für den Theorie-Teil. Der Spieler muss den Spin erkennen und die korrekte Technik anwenden.",
+                        graphic: "<strong>Roboter</strong><br>1. Ball (ÜS) ⬇<br>2. Ball (US) ⬇<br>(im Wechsel)<br><br><strong>Spieler</strong><br>(Fokus: Spin erkennen & Technik anpassen)"
+                    }
+                ],
+                cooldown: "<strong>15 Min: Abschluss</strong><br>Lockeres Ausspielen, Dehnen."
+            },
+            "sun": {
+                title: "Abschlussturnier (Sonntag Vormittag, 180 Min)",
+                specialNote: "<strong>Ziel:</strong> Anwendung aller gelernten Inhalte (Beinarbeit, Angriff, A/R, Taktik) unter Wettkampfdruck in einem fairen und motivierenden Abschluss.",
+                blocks: [
+                    {
+                        title: "Modus: Schweizer System (6 Runden)",
+                        desc: "Aufgrund der TTR-Spanne ist ein KO-System unfair. Das Schweizer System ist die beste Lösung:<br><ul class='list-disc list-inside space-y-2 mt-2'><li>Garantiert eine feste Rundenanzahl (z.B. 6 Runden) für <strong>alle</strong> Spieler.</li><li>Präzise planbare Zeit (ca. 3 Stunden).</li><li>Gegner werden im Turnierverlauf immer ähnlicher stark.</li><li><strong>Durchführung:</strong> Mit 24 Spielern an 11 Tischen werden pro Runde 11 Spiele ausgelost, 2 Spieler erhalten ein Freilos (rotiert). 6 Runden à 25-30 Minuten passen perfekt.</li></ul>"
+                    },
+                    {
+                        title: "Regeln: TTR-Vorgabeturnier",
+                        desc: "Um die TTR-Differenz auszugleichen, erhält der TTR-schwächere Spieler eine Punkt-Vorgabe (pro Satz).<br><br><strong>Offizielle Berechnungs-Regel:</strong><br>1. TTR-Differenz berechnen (z.B. 1400 - 1150 = 250).<br>2. Differenz durch 70 teilen (z.B. 250 / 70 = 3,571...).<br>3. Ergebnis nach der ersten Kommastelle <strong>abschneiden</strong> (z.B. 3,5).<br>4. Abgeschnittenes Ergebnis <strong>kaufmännisch runden</strong> (z.B. 3,5 -> 4).<br>5. <strong>Ergebnis: 4 Punkte Vorgabe pro Satz.</strong> (Maximal 7 Punkte).<br><br>Die Turnierleitung kann diese Nachschlage-Tabelle verwenden:"
+                    },
+                ],
+                table: {
+                    headers: ["TTR-Differenz", "Berechnung (Diff / 70)", "Abgeschnitten", "Gerundet = Vorgabe"],
+                    rows: [
+                        ["0 - 34", "0,0 - 0,4...", "0,0 - 0,4", "<strong>0 Punkte</strong>"],
+                        ["35 - 104", "0,5 - 1,4...", "0,5 - 1,4", "<strong>1 Punkt</strong>"],
+                        ["105 - 174", "1,5 - 2,4...", "1,5 - 2,4", "<strong>2 Punkte</strong>"],
+                        ["175 - 244", "2,5 - 3,4...", "2,5 - 3,4", "<strong>3 Punkte</strong>"],
+                        ["245 - 314", "3,5 - 4,4...", "3,5 - 4,4", "<strong>4 Punkte</strong>"],
+                        ["315 - 384", "4,5 - 5,4...", "4,5 - 5,4", "<strong>5 Punkte</strong>"],
+                        ["385 - 454", "5,5 - 6,4...", "5,5 - 6,4", "<strong>6 Punkte</strong>"],
+                        ["455+", "6,5+...", "6,5+", "<strong>7 Punkte (Max)</strong>"]
+                    ]
+                },
+                cooldown: "<strong>Ablauf (180 Min)</strong><br><strong>00:00 - 00:15:</strong> Einspielen & Erklärung des Modus.<br><strong>00:15 - 02:45:</strong> Durchführung von 6 Runden.<br><strong>02:45 - 03:00:</strong> Siegerehrung und Abschluss-Feedbackrunde."
+            }
+        };
+
+        function toggleDetail(id) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.style.display = el.style.display === 'block' ? 'none' : 'block';
+            }
+        }
+
+        function renderEinheit(einheitKey) {
+            const data = trainingsData[einheitKey];
+            const contentEl = document.getElementById('einheiten-content');
+            if (!data) {
+                contentEl.innerHTML = '<p>Inhalt nicht gefunden.</p>';
+                return;
+            }
+
+            let html = `<h2 class="text-3xl font-semibold text-teal-700 mb-6 text-center">${data.title}</h2>`;
+
+            if (data.specialNote) {
+                html += `<div class="exercise-card bg-amber-100 border-amber-300 text-amber-900 mb-6"><p class="text-base leading-relaxed">${data.specialNote}</p></div>`;
+            }
+
+            if (data.warmup) {
+                html += `<div class="exercise-card mb-6"><h3 class="text-xl font-semibold text-teal-700 mb-2">Aufwärmen</h3><p class="text-base">${data.warmup}</p></div>`;
+            }
+
+            if (data.blocks) {
+                data.blocks.forEach((block, index) => {
+                    html += `
+                        <div class="exercise-card">
+                            <h3 class="text-2xl font-semibold text-teal-700 mb-4">${block.title}</h3>
+                            <p class="text-base leading-relaxed">${block.desc}</p>
+                        </div>`;
+                });
+            }
+
+            if (data.main) {
+                html += `<h3 class="text-2xl font-semibold text-teal-700 mb-4">Hauptteil: Rotationsübungen</h3>`;
+                data.main.forEach((ex, index) => {
+                    const detailId = `${einheitKey}-detail-${index}`;
+                    const graphicId = `${einheitKey}-graphic-${index}`;
+
+                    html += `
+                        <div class="exercise-card">
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <h4 class="text-xl font-semibold text-teal-800">${ex.title}</h4>
+                                    <p class="text-sm font-medium text-amber-700">${ex.stations}</p>
+                                </div>
+                                <div class="flex space-x-2">
+                                    <button onclick="toggleDetail('${detailId}')" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-1 rounded-md text-sm font-medium">Details</button>
+                                    <button onclick="toggleDetail('${graphicId}')" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-3 py-1 rounded-md text-sm font-medium">Grafik</button>
+                                </div>
+                            </div>
+                            <p class="mt-3 text-base">${ex.desc}</p>
+                            <div id="${detailId}" class="exercise-details">
+                                <h5 class="font-semibold mb-2">Details & Differenzierung:</h5>
+                                <pre>${ex.details}</pre>
+                            </div>
+                            <div id="${graphicId}" class="exercise-graphic">
+                                <h5 class="font-semibold mb-2">Grafik (Text-basiert):</h5>
+                                <div class="graphic-table" aria-hidden="true">
+                                    <div class="graphic-net"></div>
+                                    <span class="graphic-player-b">Spieler B</span>
+                                    <span class="graphic-player-a">Spieler A</span>
+                                </div>
+                                <pre class="mt-2">${ex.graphic}</pre>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+            
+            if (data.table) {
+                html += `
+                    <div class="exercise-card overflow-x-auto">
+                        <table class="min-w-full divide-y divide-amber-200">
+                            <thead class="bg-amber-100">
+                                <tr>
+                                    ${data.table.headers.map(h => `<th scope="col" class="px-4 py-3 text-left text-sm font-semibold text-amber-900">${h}</th>`).join('')}
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-amber-100">
+                                ${data.table.rows.map(row => `
+                                    <tr>
+                                        ${row.map(cell => `<td class="px-4 py-3 text-sm text-amber-900">${cell}</td>`).join('')}
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            }
+
+            if (data.cooldown) {
+                html += `<div class="exercise-card mt-6"><h3 class="text-xl font-semibold text-teal-700 mb-2">Abschluss</h3><p class="text-base">${data.cooldown}</p></div>`;
+            }
+
+            contentEl.innerHTML = html;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const navBtns = document.querySelectorAll('.nav-btn');
+            const pages = document.querySelectorAll('.page');
+            const einheitBtns = document.querySelectorAll('.sub-nav-btn');
+
+            navBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const targetId = btn.id.replace('nav-', 'page-');
+                    
+                    navBtns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+
+                    pages.forEach(page => {
+                        if (page.id === targetId) {
+                            page.classList.add('active');
+                        } else {
+                            page.classList.remove('active');
+                        }
+                    });
+                });
+            });
+
+            einheitBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const einheitKey = btn.dataset.einheit;
+                    
+                    einheitBtns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+
+                    renderEinheit(einheitKey);
+                });
+            });
+
+            renderEinheit('fri');
+        });
+    </script>
+
+</body>
+</html>
